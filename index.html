@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#2b7de9" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>aoAudiobook Synced Reader</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Header Bar -->
+    <header class="topbar" role="banner">
+      <div class="topbar-left">
+        <button id="btnToggleChapters" class="icon-btn" title="Chapters &amp; Bookmarks (C)" aria-label="Chapters and Bookmarks" disabled>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="14" y2="18"/></svg>
+        </button>
+        <button id="btnOpenLibrary" class="icon-btn" title="Book Library" aria-label="Book Library">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        </button>
+        <div class="topbar-title-wrap">
+          <h1 id="headerTitle" class="header-title">aoAudiobook Synced Reader</h1>
+          <span id="headerSubtitle" class="header-subtitle">Offline Word-Synced Player</span>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <button id="btnToggleSearch" class="icon-btn" title="Search in book (Ctrl+F)" aria-label="Search in book" disabled>
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
+        </button>
+        <button id="btnAddBookmark" class="icon-btn" title="Bookmark current position (B)" aria-label="Add bookmark" disabled>
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+        </button>
+        <button id="btnToggleSettings" class="icon-btn" title="Appearance &amp; Sync Settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 .99 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51.99z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- In-Book Search Bar -->
+    <div id="searchBar" class="search-bar hidden" role="search">
+      <input id="searchInput" type="search" placeholder="Search words in this book..." autocomplete="off" />
+      <span id="searchCount" class="search-count">0 / 0</span>
+      <button id="btnSearchPrev" class="small-btn" title="Previous match (Shift+Enter)">&#9650;</button>
+      <button id="btnSearchNext" class="small-btn" title="Next match (Enter)">&#9660;</button>
+      <button id="btnCloseSearch" class="small-btn" title="Close (Esc)">&#10005;</button>
+    </div>
+
+    <!-- Main Workspace -->
+    <div class="main-area">
+      <!-- Backdrop for drawers on mobile/narrow viewports -->
+      <div id="drawerBackdrop" class="drawer-backdrop hidden"></div>
+
+      <!-- Left Drawer: Chapters & Bookmarks -->
+      <aside id="chaptersDrawer" class="drawer drawer-left hidden" aria-label="Chapters and Bookmarks">
+        <div class="drawer-header">
+          <div class="drawer-tabs">
+            <button id="tabChapters" class="tab-btn active" data-tab="chapters">Chapters</button>
+            <button id="tabBookmarks" class="tab-btn" data-tab="bookmarks">Bookmarks</button>
+          </div>
+          <button id="btnCloseChapters" class="icon-btn small" aria-label="Close chapters">&#10005;</button>
+        </div>
+        <div id="chaptersList" class="drawer-list"></div>
+        <div id="bookmarksList" class="drawer-list hidden"></div>
+      </aside>
+
+      <!-- Right Drawer: Settings -->
+      <aside id="settingsDrawer" class="drawer drawer-right hidden" aria-label="Reader Settings">
+        <div class="drawer-header">
+          <span class="drawer-title">Reader Settings</span>
+          <button id="btnCloseSettings" class="icon-btn small" aria-label="Close settings">&#10005;</button>
+        </div>
+        <div class="settings-body">
+          <section class="setting-group">
+            <label class="setting-label">Theme</label>
+            <div class="segmented" id="themeGroup">
+              <button data-theme-opt="light">Light</button>
+              <button data-theme-opt="sepia">Sepia</button>
+              <button data-theme-opt="dark" class="active">Dark</button>
+              <button data-theme-opt="oled">OLED</button>
+            </div>
+          </section>
+
+          <section class="setting-group">
+            <label class="setting-label">Font Family</label>
+            <div class="segmented" id="fontFamilyGroup">
+              <button data-font-opt="serif" class="active">Serif</button>
+              <button data-font-opt="sans">Sans</button>
+              <button data-font-opt="literary">Literary</button>
+            </div>
+          </section>
+
+          <section class="setting-group">
+            <div class="setting-row">
+              <label class="setting-label" for="fontSizeSlider">Font Size</label>
+              <span id="fontSizeVal" class="setting-value">20px</span>
+            </div>
+            <input id="fontSizeSlider" type="range" min="14" max="32" step="1" value="20" />
+          </section>
+
+          <section class="setting-group">
+            <div class="setting-row">
+              <label class="setting-label" for="lineHeightSlider">Line Spacing</label>
+              <span id="lineHeightVal" class="setting-value">1.75</span>
+            </div>
+            <input id="lineHeightSlider" type="range" min="1.3" max="2.3" step="0.05" value="1.75" />
+          </section>
+
+          <section class="setting-group">
+            <div class="setting-row">
+              <label class="setting-label" for="maxWidthSlider">Column Width</label>
+              <span id="maxWidthVal" class="setting-value">760px</span>
+            </div>
+            <input id="maxWidthSlider" type="range" min="520" max="1100" step="20" value="760" />
+          </section>
+
+          <section class="setting-group">
+            <label class="setting-label">Highlight Style</label>
+            <div class="segmented" id="highlightStyleGroup">
+              <button data-hl-opt="pill" class="active">Pill</button>
+              <button data-hl-opt="underline">Underline</button>
+              <button data-hl-opt="glow">Glow</button>
+            </div>
+          </section>
+
+          <section class="setting-group">
+            <div class="setting-row">
+              <label class="setting-label" for="syncOffsetSlider">Audio Sync Offset</label>
+              <span id="syncOffsetVal" class="setting-value">0 ms</span>
+            </div>
+            <input id="syncOffsetSlider" type="range" min="-500" max="500" step="25" value="0" />
+            <div class="setting-hint">Compensates for Bluetooth headphone latency (+ shifts highlight earlier).</div>
+            <button id="btnResetOffset" class="secondary-btn small-top">Reset to 0 ms</button>
+          </section>
+
+          <section class="setting-group">
+            <label class="setting-label">Keyboard Shortcuts</label>
+            <div class="shortcuts-list">
+              <div><kbd>Space</kbd> Play / Pause</div>
+              <div><kbd>&larr;</kbd> / <kbd>&rarr;</kbd> Seek &minus;15s / +30s</div>
+              <div><kbd>[</kbd> / <kbd>]</kbd> Prev / Next chapter</div>
+              <div><kbd>Ctrl+F</kbd> Search book</div>
+              <div><kbd>B</kbd> Add bookmark</div>
+              <div><kbd>C</kbd> Chapters drawer</div>
+            </div>
+          </section>
+        </div>
+      </aside>
+
+      <!-- Library View -->
+      <main id="libraryView" class="library-view">
+        <div class="library-inner">
+          <div class="library-hero">
+            <h2>Your Synced Library</h2>
+            <p>Click any word to jump straight to that moment. Works completely offline using local files or your Windows generator server.</p>
+          </div>
+
+          <div id="dropZone" class="drop-zone">
+            <div class="drop-zone-icon">
+              <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            </div>
+            <div class="drop-zone-text">
+              <strong>Open Local Audiobook (.mp3 + _sync.json)</strong>
+              <span>Drag &amp; drop files here, or pick files/folder to save offline in this browser (Chromebook / Android ready)</span>
+            </div>
+            <div class="drop-zone-actions">
+              <button id="btnPickFiles" class="primary-btn">Select Files</button>
+              <button id="btnPickFolder" class="secondary-btn">Select Folder</button>
+            </div>
+            <input id="fileInputPairs" type="file" accept=".mp3,.json,audio/mpeg,application/json" multiple hidden />
+            <input id="folderInput" type="file" webkitdirectory multiple hidden />
+          </div>
+
+          <section id="serverBooksSection" class="book-section hidden">
+            <div class="section-header">
+              <h3>Generated on This PC</h3>
+              <button id="btnRefreshServer" class="small-btn">Refresh</button>
+            </div>
+            <div id="serverBooksGrid" class="books-grid"></div>
+          </section>
+
+          <section id="localBooksSection" class="book-section hidden">
+            <div class="section-header">
+              <h3>Saved Offline (IndexedDB)</h3>
+            </div>
+            <div id="localBooksGrid" class="books-grid"></div>
+          </section>
+
+          <div id="emptyLibraryMsg" class="empty-msg hidden">
+            No synced audiobooks found yet. Generate a book in <strong>aoEbookToAudiobook v2</strong> or import a <code>.mp3</code> + <code>_sync.json</code> pair above.
+          </div>
+        </div>
+      </main>
+
+      <!-- Reader View -->
+      <main id="readerView" class="reader-view hidden" tabindex="-1">
+        <article id="readerContent" class="reader-content"></article>
+        <button id="btnResumeSync" class="resume-sync-btn hidden">
+          &#9679; Resume Auto-Scroll
+        </button>
+      </main>
+    </div>
+
+    <!-- Sticky Bottom Player Bar -->
+    <footer id="playerBar" class="player-bar hidden" role="contentinfo">
+      <div class="progress-row">
+        <span id="timeCurrent" class="time-label">0:00</span>
+        <input id="seekBar" class="seek-bar" type="range" min="0" max="1000" value="0" aria-label="Playback position" />
+        <span id="timeRemaining" class="time-label">&minus;0:00</span>
+        <span id="timeTotal" class="time-label muted">/ 0:00</span>
+      </div>
+
+      <div class="controls-row">
+        <div class="controls-left">
+          <button id="btnPrevChapter" class="ctrl-btn" title="Previous Chapter ([)" aria-label="Previous chapter">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+          </button>
+          <button id="btnSeekBack" class="ctrl-btn skip-btn" title="Back 15s (Left Arrow)" aria-label="Back 15 seconds">&minus;15</button>
+          <button id="btnPlayPause" class="ctrl-btn play-btn" title="Play / Pause (Space)" aria-label="Play or pause">
+            <svg id="iconPlay" viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+            <svg id="iconPause" class="hidden" viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+          </button>
+          <button id="btnSeekFwd" class="ctrl-btn skip-btn" title="Forward 30s (Right Arrow)" aria-label="Forward 30 seconds">+30</button>
+          <button id="btnNextChapter" class="ctrl-btn" title="Next Chapter (])" aria-label="Next chapter">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+          </button>
+        </div>
+
+        <div class="controls-center">
+          <span id="currentChapterPill" class="chapter-pill">Ready</span>
+        </div>
+
+        <div class="controls-right">
+          <label class="inline-select" title="Playback speed">
+            <select id="speedSelect" aria-label="Playback speed">
+              <option value="0.75">0.75&times;</option>
+              <option value="0.9">0.9&times;</option>
+              <option value="1" selected>1.0&times;</option>
+              <option value="1.15">1.15&times;</option>
+              <option value="1.25">1.25&times;</option>
+              <option value="1.5">1.5&times;</option>
+              <option value="1.75">1.75&times;</option>
+              <option value="2">2.0&times;</option>
+            </select>
+          </label>
+          <label class="inline-select" title="Sleep timer">
+            <select id="sleepSelect" aria-label="Sleep timer">
+              <option value="0" selected>Sleep: Off</option>
+              <option value="15">15 min</option>
+              <option value="30">30 min</option>
+              <option value="45">45 min</option>
+              <option value="60">60 min</option>
+              <option value="chapter">End of ch.</option>
+            </select>
+          </label>
+          <span id="sleepBadge" class="sleep-badge hidden"></span>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <audio id="audioPlayer" preload="metadata"></audio>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
