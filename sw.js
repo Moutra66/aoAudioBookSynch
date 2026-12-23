@@ -4,7 +4,7 @@
  * Explicitly bypasses /api/* and HTTP Range requests so audio seeking works natively.
  */
 
-const CACHE_NAME = "ao-synced-reader-v2.0.0";
+const CACHE_NAME = "ao-synced-reader-v2.1.0";
 const APP_SHELL = [
   "./",
   "./index.html",

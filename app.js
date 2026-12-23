@@ -60,6 +60,9 @@
             speed: rec.speed,
             duration_ms: rec.duration_ms,
             chapter_count: rec.chapter_count,
+            sizeBytes: Number.isFinite(rec.sizeBytes)
+              ? rec.sizeBytes
+              : ((rec.audioBlob && rec.audioBlob.size) || 0) + (rec.syncData ? JSON.stringify(rec.syncData).length : 0),
             source: "local",
             addedAt: rec.addedAt || 0
           }));
@@ -70,10 +73,13 @@
       });
     },
 
-    async saveLocalBook(syncData, audioBlob) {
+    async saveLocalBook(syncData, audioBlob, syncBytes = 0) {
       const db = await this.openDB();
       const baseKey = `${syncData.book_title || "book"}_${syncData.duration_ms || 0}`;
       const id = `local_${hashString(baseKey)}`;
+      const audioBytes = audioBlob && audioBlob.size ? audioBlob.size : 0;
+      const jsonBytes = syncBytes || new Blob([JSON.stringify(syncData)]).size;
+      const sizeBytes = audioBytes + jsonBytes;
       const rec = {
         id,
         title: syncData.book_title || "Untitled Audiobook",
@@ -81,6 +87,7 @@
         speed: syncData.speed || 1.0,
         duration_ms: syncData.duration_ms || 0,
         chapter_count: Array.isArray(syncData.chapters) ? syncData.chapters.length : 0,
+        sizeBytes,
         syncData,
         audioBlob,
         addedAt: Date.now()
@@ -147,6 +154,17 @@
       return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
     }
     return `${m}:${String(s).padStart(2, "0")}`;
+  }
+
+  function formatBytes(bytes) {
+    const b = Math.max(0, Number(bytes) || 0);
+    if (b < 1024) return `${Math.round(b)} B`;
+    if (b < 1024 * 1024) return `${(b / 1024).toFixed(b < 10 * 1024 ? 1 : 0)} KB`;
+    if (b < 1024 * 1024 * 1024) {
+      const mb = b / (1024 * 1024);
+      return `${mb >= 100 ? Math.round(mb) : mb.toFixed(1)} MB`;
+    }
+    return `${(b / (1024 * 1024 * 1024)).toFixed(1)} GB`;
   }
 
   function escapeHtml(s) {
@@ -221,7 +239,9 @@
     sleepTimerEnd: 0,
     sleepEndOfChapter: false,
     sleepIntervalId: null,
-    toastTimer: null
+    toastTimer: null,
+    storagePersisted: null,
+    persistRequested: false
   };
 
   const dom = {
@@ -233,6 +253,10 @@
     readerContent: el("readerContent"),
     playerBar: el("playerBar"),
     dropZone: el("dropZone"),
+    storagePanel: el("storagePanel"),
+    storageReadout: el("storageReadout"),
+    storagePersistPill: el("storagePersistPill"),
+    storageMeterFill: el("storageMeterFill"),
     fileInputPairs: el("fileInputPairs"),
     folderInput: el("folderInput"),
     serverBooksSection: el("serverBooksSection"),
@@ -317,6 +341,89 @@
   }
 
   /* -----------------------------------------------------------------------
+   * Persistent Storage Protection & Quota Usage Meter
+   * ----------------------------------------------------------------------- */
+  function updatePersistPill(isPersisted) {
+    if (!dom.storagePersistPill) return;
+    if (isPersisted) {
+      dom.storagePersistPill.textContent = "Storage: Protected";
+      dom.storagePersistPill.classList.add("is-protected");
+      dom.storagePersistPill.title =
+        "Persistent storage is enabled. Your browser will not automatically evict offline audiobooks.";
+    } else {
+      dom.storagePersistPill.textContent = "Storage: Standard";
+      dom.storagePersistPill.classList.remove("is-protected");
+      dom.storagePersistPill.title =
+        "Standard browser storage may be cleared when disk space is low. Installing this app as a PWA enables persistent storage protection.";
+    }
+  }
+
+  async function checkStoragePersistence() {
+    if (!navigator.storage || typeof navigator.storage.persisted !== "function") {
+      updatePersistPill(false);
+      return false;
+    }
+    try {
+      const persisted = await navigator.storage.persisted();
+      state.storagePersisted = Boolean(persisted);
+      updatePersistPill(state.storagePersisted);
+      return state.storagePersisted;
+    } catch {
+      return false;
+    }
+  }
+
+  async function ensurePersistentStorage() {
+    if (state.storagePersisted === true || state.persistRequested) {
+      return Boolean(state.storagePersisted);
+    }
+    if (!navigator.storage || typeof navigator.storage.persist !== "function") {
+      return false;
+    }
+    state.persistRequested = true;
+    try {
+      const granted = await navigator.storage.persist();
+      state.storagePersisted = Boolean(granted);
+      updatePersistPill(state.storagePersisted);
+      if (state.storagePersisted) {
+        showToast("Offline storage is now protected from automatic cleanup.");
+      }
+      return state.storagePersisted;
+    } catch {
+      return false;
+    }
+  }
+
+  async function refreshStorageEstimate() {
+    if (!dom.storagePanel || !navigator.storage || typeof navigator.storage.estimate !== "function") {
+      if (dom.storagePanel) dom.storagePanel.classList.add("hidden");
+      return;
+    }
+    try {
+      const est = await navigator.storage.estimate();
+      const details = est && est.usageDetails;
+      const used = (details && Number.isFinite(details.indexedDB))
+        ? details.indexedDB
+        : (Number.isFinite(est && est.usage) ? est.usage : 0);
+      const totalUsage = Number.isFinite(est && est.usage) ? est.usage : used;
+      const quota = Number.isFinite(est && est.quota) ? est.quota : 0;
+
+      if (quota > 0) {
+        const available = Math.max(0, quota - totalUsage);
+        const pct = Math.min(100, Math.max(used > 0 ? 1 : 0, (used / quota) * 100));
+        dom.storageReadout.textContent = `${formatBytes(used)} used \u2022 ${formatBytes(available)} available`;
+        dom.storageMeterFill.style.width = `${pct.toFixed(1)}%`;
+      } else {
+        dom.storageReadout.textContent = `${formatBytes(used)} used`;
+        dom.storageMeterFill.style.width = "0%";
+      }
+      dom.storagePanel.classList.remove("hidden");
+    } catch {
+      dom.storagePanel.classList.add("hidden");
+    }
+  }
+
+  /* -----------------------------------------------------------------------
    * Library Rendering & Local Import
    * ----------------------------------------------------------------------- */
   async function refreshLibrary() {
@@ -344,6 +451,7 @@
 
     const total = serverRes.books.length + localBooks.length;
     dom.emptyLibraryMsg.classList.toggle("hidden", total > 0);
+    await refreshStorageEstimate();
   }
 
   function createBookCard(book) {
@@ -355,26 +463,34 @@
       ? Math.min(100, Math.round((prog.timeMs / book.duration_ms) * 100))
       : 0;
 
+    const sizeLabel = (book.source === "local" && Number.isFinite(book.sizeBytes))
+      ? formatBytes(book.sizeBytes)
+      : "";
+
     card.innerHTML = `
       <div class="book-card-title">${escapeHtml(book.title)}</div>
       <div class="book-card-meta">
         <span>${formatTime(book.duration_ms)}</span>
         <span>${book.chapter_count || 0} ch</span>
         ${book.voice ? `<span>${escapeHtml(book.voice)}</span>` : ""}
+        ${sizeLabel ? `<span>${escapeHtml(sizeLabel)}</span>` : ""}
       </div>
       <div class="book-card-progress"><div style="width:${pct}%"></div></div>
       <div class="book-card-footer">
         <span>${pct > 0 ? `${pct}% listened` : "New"}</span>
-        ${book.source === "local" ? `<button class="small-btn btn-del-local" title="Remove from browser storage">Remove</button>` : `<span>Local PC</span>`}
+        ${book.source === "local" ? `<button class="small-btn btn-del-local" title="Delete from offline storage to free up space">Delete</button>` : `<span>Local PC</span>`}
       </div>
     `;
 
     card.addEventListener("click", (ev) => {
       if (ev.target.closest(".btn-del-local")) {
         ev.stopPropagation();
-        ReaderStorage.deleteLocalBook(book.id).then(() => {
-          showToast("Removed offline book.");
-          refreshLibrary();
+        const sizeNote = sizeLabel ? ` (${sizeLabel})` : "";
+        const ok = window.confirm(`Delete "${book.title}"${sizeNote} from offline browser storage?`);
+        if (!ok) return;
+        ReaderStorage.deleteLocalBook(book.id).then(async () => {
+          showToast(`Deleted "${book.title}" from offline storage.`);
+          await refreshLibrary();
         });
         return;
       }
@@ -394,6 +510,7 @@
     }
 
     let imported = 0;
+    let firstSaved = null;
     for (const jf of syncFiles) {
       try {
         const text = await jf.text();
@@ -412,30 +529,31 @@
         }
         if (!matchMp3) continue;
 
-        const saved = await ReaderStorage.saveLocalBook(data, matchMp3);
+        const saved = await ReaderStorage.saveLocalBook(data, matchMp3, jf.size);
         imported++;
-        if (syncFiles.length === 1) {
-          await refreshLibrary();
-          openBook({
-            id: saved.id,
-            title: saved.title,
-            voice: saved.voice,
-            speed: saved.speed,
-            duration_ms: saved.duration_ms,
-            chapter_count: saved.chapter_count,
-            source: "local"
-          });
-          showToast(`Imported "${saved.title}" for offline reading.`);
-          return;
-        }
+        if (!firstSaved) firstSaved = saved;
       } catch (err) {
         console.error("Failed importing sync pair:", err);
       }
     }
 
     if (imported > 0) {
-      showToast(`Imported ${imported} synced audiobook(s) offline.`);
+      await ensurePersistentStorage();
       await refreshLibrary();
+      if (syncFiles.length === 1 && imported === 1 && firstSaved) {
+        openBook({
+          id: firstSaved.id,
+          title: firstSaved.title,
+          voice: firstSaved.voice,
+          speed: firstSaved.speed,
+          duration_ms: firstSaved.duration_ms,
+          chapter_count: firstSaved.chapter_count,
+          source: "local"
+        });
+        showToast(`Imported "${firstSaved.title}" for offline reading.`);
+      } else {
+        showToast(`Imported ${imported} synced audiobook(s) offline.`);
+      }
     } else {
       showToast("Could not match any valid v2 _sync.json + .mp3 pair.", 3400);
     }
@@ -1245,5 +1363,6 @@
 
   /* Init */
   applySettings();
+  checkStoragePersistence();
   refreshLibrary();
 })();

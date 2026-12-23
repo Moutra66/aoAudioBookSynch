@@ -169,11 +169,24 @@
               <span>Drag &amp; drop files here, or pick files/folder to save offline in this browser (Chromebook / Android ready)</span>
             </div>
             <div class="drop-zone-actions">
-              <button id="btnPickFiles" class="primary-btn">Select Files</button>
-              <button id="btnPickFolder" class="secondary-btn">Select Folder</button>
+              <button id="btnPickFolder" class="primary-btn">Select Folder</button>
+              <button id="btnPickFiles" class="secondary-btn">Select Files</button>
             </div>
             <input id="fileInputPairs" type="file" accept=".mp3,.json,audio/mpeg,application/json" multiple hidden />
             <input id="folderInput" type="file" webkitdirectory multiple hidden />
+          </div>
+
+          <div id="storagePanel" class="storage-panel hidden" aria-live="polite">
+            <div class="storage-panel-top">
+              <div class="storage-info">
+                <span class="storage-title">Offline Storage</span>
+                <span id="storageReadout" class="storage-readout">Checking storage&hellip;</span>
+              </div>
+              <span id="storagePersistPill" class="storage-pill" title="Standard browser storage may be cleared when disk space is low. Installing this app as a PWA enables persistent storage protection.">Storage: Standard</span>
+            </div>
+            <div class="storage-meter-track" aria-hidden="true">
+              <div id="storageMeterFill" class="storage-meter-fill" style="width: 0%"></div>
+            </div>
           </div>
 
           <section id="serverBooksSection" class="book-section hidden">
