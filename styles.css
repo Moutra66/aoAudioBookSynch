@@ -101,8 +101,8 @@ html, body {
 .app-shell {
   display: flex;
   flex-direction: column;
-  height: 100dvh;
   height: 100vh;
+  height: 100dvh;
 }
 
 /* Top Bar */
@@ -119,11 +119,20 @@ html, body {
   flex-shrink: 0;
 }
 
-.topbar-left, .topbar-right {
+.topbar-left {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .topbar-title-wrap {
@@ -861,7 +870,7 @@ html[data-highlight="glow"] .w.word-active {
 
 .chapter-pill {
   display: inline-block;
-  max-width: 240px;
+  max-width: 280px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -871,6 +880,7 @@ html[data-highlight="glow"] .w.word-active {
   background: var(--surface-2);
   padding: 4px 12px;
   border-radius: 999px;
+  font-variant-numeric: tabular-nums;
 }
 
 .controls-right {
@@ -897,8 +907,13 @@ html[data-highlight="glow"] .w.word-active {
 
 .ctrl-btn:hover { opacity: 0.88; }
 
+.skip-btn {
+  width: 42px;
+  font-size: 0.75rem;
+}
+
 .play-btn {
-  width: 46px;
+  width: 112px;
   height: 46px;
   background: var(--accent);
   color: #ffffff;
@@ -941,20 +956,44 @@ html[data-highlight="glow"] .w.word-active {
 
 /* Mobile Responsive */
 @media (max-width: 720px) {
+  .topbar {
+    padding: env(safe-area-inset-top) 6px 0;
+    gap: 4px;
+  }
+  .topbar-left, .topbar-right {
+    gap: 2px;
+  }
+  .icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+  #btnAddBookmark {
+    display: none;
+  }
   .controls-row {
     grid-template-columns: 1fr;
-    gap: 8px;
+    gap: 6px;
   }
   .controls-left, .controls-right {
     justify-content: center;
   }
   .controls-center {
-    display: none;
+    display: block;
+    order: -1;
+  }
+  .chapter-pill {
+    max-width: 100%;
+    font-size: 0.76rem;
+    padding: 3px 12px;
+  }
+  .play-btn {
+    width: 108px;
+    height: 46px;
   }
   .time-label.muted {
     display: none;
   }
   .reader-view {
-    padding: 20px 14px calc(var(--player-h) + env(safe-area-inset-bottom) + 120px);
+    padding: 20px 14px calc(var(--player-h) + env(safe-area-inset-bottom) + 145px);
   }
 }

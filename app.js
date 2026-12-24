@@ -324,6 +324,10 @@
     el("maxWidthVal").textContent = `${s.maxWidth}px`;
     el("syncOffsetSlider").value = s.syncOffsetMs;
     el("syncOffsetVal").textContent = `${s.syncOffsetMs > 0 ? "+" : ""}${s.syncOffsetMs} ms`;
+    const validRates = Array.from(dom.speedSelect.options).map((o) => Number(o.value));
+    if (!validRates.includes(Number(s.playbackRate))) {
+      s.playbackRate = 1.0;
+    }
     dom.speedSelect.value = String(s.playbackRate);
     dom.audio.playbackRate = s.playbackRate;
 
@@ -780,7 +784,7 @@
       state.activeChapterIdx = word.chIdx;
       const ch = state.chapters[word.chIdx];
       if (ch) {
-        dom.currentChapterPill.textContent = ch.title;
+        updateChapterProgressPill();
         dom.chaptersList.querySelectorAll(".chapter-item").forEach((btn, i) =>
           btn.classList.toggle("active", i === word.chIdx)
         );
@@ -859,6 +863,21 @@
     }
   }
 
+  function updateChapterProgressPill(curMs, durMs) {
+    const duration = Number.isFinite(durMs) && durMs > 0
+      ? durMs
+      : ((Number.isFinite(dom.audio.duration) && dom.audio.duration > 0)
+        ? dom.audio.duration * 1000
+        : (state.currentBook ? state.currentBook.duration_ms : 0));
+    const current = Number.isFinite(curMs)
+      ? curMs
+      : (dom.audio.currentTime * 1000);
+    const pct = duration > 0 ? Math.max(0, Math.min(100, (current / duration) * 100)) : 0;
+    const pctText = `${pct.toFixed(1)}%`;
+    const ch = state.chapters[state.activeChapterIdx] || state.chapters[0];
+    dom.currentChapterPill.textContent = ch ? `${pctText} \u2022 ${ch.title}` : pctText;
+  }
+
   function updateTimeUI(curMs, durMs) {
     dom.timeCurrent.textContent = formatTime(curMs);
     const rem = Math.max(0, durMs - curMs);
@@ -867,6 +886,7 @@
     if (!state.isSeeking && durMs > 0) {
       dom.seekBar.value = String(Math.min(1000, Math.round((curMs / durMs) * 1000)));
     }
+    updateChapterProgressPill(curMs, durMs);
   }
 
   /* Detect manual scrolling to pause auto-scroll cleanly */
@@ -950,10 +970,10 @@
   }
 
   el("btnPlayPause").addEventListener("click", togglePlayPause);
+  el("btnSeekBack5m").addEventListener("click", () => seekDelta(-300));
   el("btnSeekBack").addEventListener("click", () => seekDelta(-15));
   el("btnSeekFwd").addEventListener("click", () => seekDelta(30));
-  el("btnPrevChapter").addEventListener("click", () => jumpChapter(-1));
-  el("btnNextChapter").addEventListener("click", () => jumpChapter(1));
+  el("btnSeekFwd5m").addEventListener("click", () => seekDelta(300));
 
   dom.seekBar.addEventListener("input", () => {
     state.isSeeking = true;
