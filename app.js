@@ -21,7 +21,8 @@
     maxWidth: 760,
     highlightStyle: "pill",
     syncOffsetMs: 0,
-    playbackRate: 1.0
+    playbackRate: 1.0,
+    keepScreenOn: true
   };
 
   /* -----------------------------------------------------------------------
@@ -241,7 +242,9 @@
     sleepIntervalId: null,
     toastTimer: null,
     storagePersisted: null,
-    persistRequested: false
+    persistRequested: false,
+    wakeLock: null,
+    isFullscreenFallback: false
   };
 
   const dom = {
@@ -274,6 +277,9 @@
     btnToggleChapters: el("btnToggleChapters"),
     btnToggleSearch: el("btnToggleSearch"),
     btnAddBookmark: el("btnAddBookmark"),
+    btnToggleFullscreen: el("btnToggleFullscreen"),
+    iconFsEnter: el("iconFsEnter"),
+    iconFsExit: el("iconFsExit"),
     searchBar: el("searchBar"),
     searchInput: el("searchInput"),
     searchCount: el("searchCount"),
@@ -329,7 +335,7 @@
       s.playbackRate = 1.0;
     }
     dom.speedSelect.value = String(s.playbackRate);
-    dom.audio.playbackRate = s.playbackRate;
+    applyPlaybackRate();
 
     document.querySelectorAll("[data-theme-opt]").forEach((b) =>
       b.classList.toggle("active", b.dataset.themeOpt === s.theme)
@@ -340,9 +346,138 @@
     document.querySelectorAll("[data-hl-opt]").forEach((b) =>
       b.classList.toggle("active", b.dataset.hlOpt === s.highlightStyle)
     );
+    document.querySelectorAll("[data-wakelock-opt]").forEach((b) =>
+      b.classList.toggle("active", (b.dataset.wakelockOpt === "on") === Boolean(s.keepScreenOn))
+    );
+
+    if (s.keepScreenOn) requestWakeLock();
+    else releaseWakeLock();
 
     saveSettings(s);
   }
+
+  function applyPlaybackRate() {
+    const rate = Number(state.settings.playbackRate) || 1.0;
+    dom.audio.defaultPlaybackRate = rate;
+    dom.audio.playbackRate = rate;
+  }
+
+  /* -----------------------------------------------------------------------
+   * Screen Wake Lock (Keep Screen Always On While Reading)
+   * ----------------------------------------------------------------------- */
+  function shouldHoldWakeLock() {
+    return Boolean(
+      state.settings.keepScreenOn &&
+      state.currentBook &&
+      !dom.audio.paused &&
+      !dom.audio.ended &&
+      document.visibilityState === "visible"
+    );
+  }
+
+  async function requestWakeLock() {
+    if (!("wakeLock" in navigator) || !shouldHoldWakeLock() || state.wakeLock) return;
+    try {
+      const sentinel = await navigator.wakeLock.request("screen");
+      if (!shouldHoldWakeLock()) {
+        sentinel.release().catch(() => {});
+        return;
+      }
+      state.wakeLock = sentinel;
+      sentinel.addEventListener("release", () => {
+        if (state.wakeLock === sentinel) state.wakeLock = null;
+      });
+    } catch {
+      // Ignored (e.g. battery saver, non-HTTPS origin, or hidden document)
+    }
+  }
+
+  async function releaseWakeLock() {
+    const sentinel = state.wakeLock;
+    if (!sentinel) return;
+    state.wakeLock = null;
+    try {
+      await sentinel.release();
+    } catch {}
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      requestWakeLock();
+    } else {
+      releaseWakeLock();
+    }
+  });
+
+  /* -----------------------------------------------------------------------
+   * Fullscreen Mode (Covers Phone Status Bar & Maximizes Reading Space)
+   * ----------------------------------------------------------------------- */
+  function isNativeFullscreen() {
+    return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+
+  function updateFullscreenUI() {
+    const active = isNativeFullscreen() || state.isFullscreenFallback;
+    document.documentElement.classList.toggle("is-fullscreen", active);
+    if (dom.iconFsEnter) dom.iconFsEnter.classList.toggle("hidden", active);
+    if (dom.iconFsExit) dom.iconFsExit.classList.toggle("hidden", !active);
+    if (dom.btnToggleFullscreen) {
+      dom.btnToggleFullscreen.title = active ? "Exit fullscreen (F)" : "Toggle fullscreen (F)";
+      dom.btnToggleFullscreen.setAttribute("aria-label", active ? "Exit fullscreen" : "Enter fullscreen");
+    }
+  }
+
+  async function toggleFullscreen() {
+    const root = document.documentElement;
+    const reqFs = root.requestFullscreen || root.webkitRequestFullscreen;
+    const exitFs = document.exitFullscreen || document.webkitExitFullscreen;
+
+    if (isNativeFullscreen()) {
+      state.isFullscreenFallback = false;
+      try {
+        if (exitFs) await exitFs.call(document);
+      } catch {}
+      updateFullscreenUI();
+      return;
+    }
+
+    if (state.isFullscreenFallback) {
+      state.isFullscreenFallback = false;
+      updateFullscreenUI();
+      return;
+    }
+
+    if (typeof reqFs === "function") {
+      try {
+        // navigationUI: "hide" asks Android/mobile browsers to hide system status & nav bars
+        const res = reqFs.call(root, { navigationUI: "hide" });
+        if (res && typeof res.then === "function") await res;
+        updateFullscreenUI();
+        return;
+      } catch {
+        // Retry without options object for older WebKit/Chromium builds
+        try {
+          const res = reqFs.call(root);
+          if (res && typeof res.then === "function") await res;
+          updateFullscreenUI();
+          return;
+        } catch {}
+      }
+    }
+
+    // Fallback (e.g., iOS Safari where native Fullscreen API is unavailable)
+    state.isFullscreenFallback = true;
+    updateFullscreenUI();
+  }
+
+  document.addEventListener("fullscreenchange", () => {
+    if (!isNativeFullscreen()) state.isFullscreenFallback = false;
+    updateFullscreenUI();
+  });
+  document.addEventListener("webkitfullscreenchange", () => {
+    if (!isNativeFullscreen()) state.isFullscreenFallback = false;
+    updateFullscreenUI();
+  });
 
   /* -----------------------------------------------------------------------
    * Persistent Storage Protection & Quota Usage Meter
@@ -570,6 +705,7 @@
     closeAllDrawers();
     closeSearch();
     stopRafLoop();
+    releaseWakeLock();
     dom.audio.pause();
     if (state.currentBook) {
       saveProgress(state.currentBook.id, dom.audio.currentTime * 1000, state.currentBook.duration_ms);
@@ -628,8 +764,9 @@
       renderBookmarksList();
 
       dom.audio.src = audioSrc;
-      dom.audio.playbackRate = state.settings.playbackRate;
+      applyPlaybackRate();
       dom.audio.load();
+      applyPlaybackRate();
 
       dom.headerTitle.textContent = state.currentBook.title;
       dom.headerSubtitle.textContent = `${state.currentBook.voice || "Kokoro"} • ${formatTime(state.currentBook.duration_ms)}`;
@@ -917,15 +1054,27 @@
     dom.iconPause.classList.toggle("hidden", !playing);
   }
 
+  dom.audio.addEventListener("loadedmetadata", () => {
+    applyPlaybackRate();
+  });
+
   dom.audio.addEventListener("play", () => {
+    applyPlaybackRate();
     updatePlayIcon();
     startRafLoop();
+    requestWakeLock();
     if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
+  });
+
+  dom.audio.addEventListener("playing", () => {
+    applyPlaybackRate();
+    requestWakeLock();
   });
 
   dom.audio.addEventListener("pause", () => {
     updatePlayIcon();
     stopRafLoop();
+    releaseWakeLock();
     if (state.currentBook) {
       saveProgress(state.currentBook.id, dom.audio.currentTime * 1000, state.currentBook.duration_ms);
     }
@@ -935,6 +1084,7 @@
   dom.audio.addEventListener("ended", () => {
     updatePlayIcon();
     stopRafLoop();
+    releaseWakeLock();
     if (state.currentBook) {
       saveProgress(state.currentBook.id, state.currentBook.duration_ms, state.currentBook.duration_ms);
     }
@@ -992,7 +1142,7 @@
 
   dom.speedSelect.addEventListener("change", () => {
     state.settings.playbackRate = Number(dom.speedSelect.value);
-    dom.audio.playbackRate = state.settings.playbackRate;
+    applyPlaybackRate();
     saveSettings(state.settings);
   });
 
@@ -1163,6 +1313,9 @@
   dom.drawerBackdrop.addEventListener("click", closeAllDrawers);
   el("btnOpenLibrary").addEventListener("click", showLibraryView);
   el("btnAddBookmark").addEventListener("click", addBookmark);
+  if (dom.btnToggleFullscreen) {
+    dom.btnToggleFullscreen.addEventListener("click", toggleFullscreen);
+  }
 
   dom.tabChapters.addEventListener("click", () => {
     dom.tabChapters.classList.add("active");
@@ -1283,6 +1436,13 @@
       applySettings();
     })
   );
+  document.querySelectorAll("[data-wakelock-opt]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      state.settings.keepScreenOn = btn.dataset.wakelockOpt === "on";
+      applySettings();
+      showToast(state.settings.keepScreenOn ? "Keep Screen On enabled." : "Keep Screen On disabled.");
+    })
+  );
 
   el("fontSizeSlider").addEventListener("input", (ev) => {
     state.settings.fontSize = Number(ev.target.value);
@@ -1371,6 +1531,8 @@
     } else if (ev.key.toLowerCase() === "c") {
       if (dom.chaptersDrawer.classList.contains("hidden")) openChaptersDrawer();
       else closeAllDrawers();
+    } else if (ev.key.toLowerCase() === "f") {
+      toggleFullscreen();
     }
   });
 
@@ -1383,6 +1545,7 @@
 
   /* Init */
   applySettings();
+  updateFullscreenUI();
   checkStoragePersistence();
   refreshLibrary();
 })();
