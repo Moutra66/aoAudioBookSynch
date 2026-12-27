@@ -29,7 +29,7 @@ html[data-theme="dark"] {
   --border: #2e3242;
   --text: #e8eaf2;
   --text-muted: #98a0b8;
-  --hl-bg: rgba(56, 189, 248, 0.28);
+  --hl-bg: #991b1b;
   --hl-text: #ffffff;
   --hl-underline: #38bdf8;
   --hl-color: #38bdf8;
@@ -46,7 +46,7 @@ html[data-theme="oled"] {
   --text-muted: #848ba3;
   --hl-bg: rgba(56, 189, 248, 0.32);
   --hl-text: #ffffff;
-  --hl-underline: #38bdf8;
+  --hl-underline: #991b1b;
   --hl-color: #991b1b;
   --search-bg: rgba(250, 204, 21, 0.32);
   --shadow: 0 8px 30px rgba(0, 0, 0, 0.75);
