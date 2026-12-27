@@ -1,10 +1,10 @@
 /*
  * Service Worker for aoAudiobook Synced Reader PWA
- * Versioned cache-first strategy for the static app shell.
+ * Versioned network-first strategy for the static app shell with offline cache fallback.
  * Explicitly bypasses /api/* and HTTP Range requests so audio seeking works natively.
  */
 
-const CACHE_NAME = "ao-synced-reader-v2.2.5";
+const CACHE_NAME = "ao-synced-reader-v2.2.6";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -51,19 +51,17 @@ self.addEventListener("fetch", (event) => {
   // Never cache dynamic backend API endpoints
   if (url.pathname.startsWith("/api/")) return;
 
-  // Cache-first for static app shell assets, with network update fallback
+  // Network-first for static app shell assets so updates appear immediately online,
+  // falling back to the versioned cache when offline.
   event.respondWith(
-    caches.match(req).then((cached) => {
-      if (cached) {
-        return cached;
-      }
-      return fetch(req).then((resp) => {
+    fetch(req)
+      .then((resp) => {
         if (resp && resp.ok && resp.type === "basic") {
           const clone = resp.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
         }
         return resp;
-      });
-    })
+      })
+      .catch(() => caches.match(req))
   );
 });

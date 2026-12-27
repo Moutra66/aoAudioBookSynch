@@ -309,6 +309,9 @@
    * ----------------------------------------------------------------------- */
   function applySettings() {
     const s = state.settings;
+    if (!["pill", "underline", "color"].includes(s.highlightStyle)) {
+      s.highlightStyle = s.highlightStyle === "glow" ? "color" : DEFAULT_SETTINGS.highlightStyle;
+    }
     document.documentElement.setAttribute("data-theme", s.theme);
     document.documentElement.setAttribute("data-highlight", s.highlightStyle);
 
@@ -1010,9 +1013,7 @@
       ? curMs
       : (dom.audio.currentTime * 1000);
     const pct = duration > 0 ? Math.max(0, Math.min(100, (current / duration) * 100)) : 0;
-    const pctText = `${pct.toFixed(1)}%`;
-    const ch = state.chapters[state.activeChapterIdx] || state.chapters[0];
-    dom.currentChapterPill.textContent = ch ? `${pctText} \u2022 ${ch.title}` : pctText;
+    dom.currentChapterPill.textContent = `${pct.toFixed(1)}%`;
   }
 
   function updateTimeUI(curMs, durMs) {
@@ -1539,7 +1540,7 @@
   /* Service Worker Registration */
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js").catch(() => {});
+      navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(() => {});
     });
   }
 
