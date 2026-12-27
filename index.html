@@ -128,7 +128,7 @@
             <div class="segmented" id="highlightStyleGroup">
               <button data-hl-opt="pill" class="active">Pill</button>
               <button data-hl-opt="underline">Underline</button>
-              <button data-hl-opt="glow">Glow</button>
+              <button data-hl-opt="color">Text Color</button>
             </div>
           </section>
 
@@ -244,7 +244,7 @@
 
       <div class="controls-row">
         <div class="controls-left">
-          <span id="currentChapterPill" class="chapter-pill">Ready</span>
+          <span id="currentChapterPill" class="chapter-pill" title="Book progress">0.0%</span>
         </div>
 
         <div class="controls-center">
@@ -259,31 +259,35 @@
         </div>
 
         <div class="controls-right">
-          <label class="inline-select" title="Playback speed">
-            <select id="speedSelect" aria-label="Playback speed">
-              <option value="1" selected>1.0&times;</option>
-              <option value="1.25">1.25&times;</option>
-              <option value="1.5">1.5&times;</option>
-              <option value="1.75">1.75&times;</option>
-              <option value="1.8">1.8&times;</option>
-              <option value="1.9">1.9&times;</option>
-              <option value="1.95">1.95&times;</option>
-              <option value="2">2.0&times;</option>
-            </select>
-          </label>
-          <label class="inline-select" title="Sleep timer">
-            <select id="sleepSelect" aria-label="Sleep timer">
-              <option value="0" selected>Sleep: Off</option>
-              <option value="5">5 min</option>
-              <option value="10">10 min</option>
-              <option value="15">15 min</option>
-              <option value="30">30 min</option>
-              <option value="45">45 min</option>
-              <option value="60">60 min</option>
-              <option value="chapter">End of ch.</option>
-            </select>
-          </label>
-          <span id="sleepBadge" class="sleep-badge hidden"></span>
+          <div class="controls-speed">
+            <label class="inline-select" title="Playback speed">
+              <select id="speedSelect" aria-label="Playback speed">
+                <option value="1" selected>1.0&times;</option>
+                <option value="1.25">1.25&times;</option>
+                <option value="1.5">1.5&times;</option>
+                <option value="1.75">1.75&times;</option>
+                <option value="1.8">1.8&times;</option>
+                <option value="1.9">1.9&times;</option>
+                <option value="1.95">1.95&times;</option>
+                <option value="2">2.0&times;</option>
+              </select>
+            </label>
+          </div>
+          <div class="controls-sleep">
+            <label class="inline-select" title="Sleep timer">
+              <select id="sleepSelect" aria-label="Sleep timer">
+                <option value="0" selected>Sleep: Off</option>
+                <option value="5">5 min</option>
+                <option value="10">10 min</option>
+                <option value="15">15 min</option>
+                <option value="30">30 min</option>
+                <option value="45">45 min</option>
+                <option value="60">60 min</option>
+                <option value="chapter">End of ch.</option>
+              </select>
+            </label>
+            <span id="sleepBadge" class="sleep-badge hidden"></span>
+          </div>
         </div>
       </div>
     </footer>
