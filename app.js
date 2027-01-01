@@ -12,6 +12,7 @@
   const SETTINGS_KEY = "ao_reader_settings_v2";
   const PROGRESS_PREFIX = "ao_reader_progress_v2:";
   const BOOKMARKS_PREFIX = "ao_reader_bookmarks_v2:";
+  const LAST_OPENED_KEY = "ao_reader_last_opened_v2";
 
   const DEFAULT_SETTINGS = {
     theme: "dark",
@@ -216,6 +217,57 @@
     try { localStorage.setItem(BOOKMARKS_PREFIX + bookId, JSON.stringify(list)); } catch {}
   }
 
+  function loadLastOpenedMap() {
+    try {
+      const raw = localStorage.getItem(LAST_OPENED_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") return parsed;
+      }
+    } catch {}
+    return {};
+  }
+
+  function recordBookOpened(bookId) {
+    if (!bookId) return;
+    try {
+      const map = loadLastOpenedMap();
+      map[bookId] = Date.now();
+      localStorage.setItem(LAST_OPENED_KEY, JSON.stringify(map));
+    } catch {}
+  }
+
+  function removeBookOpened(bookId) {
+    if (!bookId) return;
+    try {
+      const map = loadLastOpenedMap();
+      if (bookId in map) {
+        delete map[bookId];
+        localStorage.setItem(LAST_OPENED_KEY, JSON.stringify(map));
+      }
+    } catch {}
+  }
+
+  function getBookLastOpenedTs(book, lastOpenedMap) {
+    const direct = Number(lastOpenedMap[book.id] || 0);
+    if (direct > 0) return direct;
+    const prog = loadProgress(book.id);
+    const progTs = prog && Number.isFinite(prog.updatedAt) ? Number(prog.updatedAt) : 0;
+    return progTs > 0 ? progTs : 0;
+  }
+
+  function sortBooksByMostRecentlyOpened(books) {
+    const lastOpenedMap = loadLastOpenedMap();
+    return books.slice().sort((a, b) => {
+      const aOpened = getBookLastOpenedTs(a, lastOpenedMap);
+      const bOpened = getBookLastOpenedTs(b, lastOpenedMap);
+      if (bOpened !== aOpened) return bOpened - aOpened;
+      const aFallback = a.source === "local" ? (a.addedAt || 0) : ((a.mtime || 0) * 1000);
+      const bFallback = b.source === "local" ? (b.addedAt || 0) : ((b.mtime || 0) * 1000);
+      return bFallback - aFallback;
+    });
+  }
+
   /* -----------------------------------------------------------------------
    * App State & DOM References
    * ----------------------------------------------------------------------- */
@@ -258,12 +310,9 @@
     readerView: el("readerView"),
     readerContent: el("readerContent"),
     playerBar: el("playerBar"),
-    dropZone: el("dropZone"),
     storagePanel: el("storagePanel"),
     storageReadout: el("storageReadout"),
-    storagePersistPill: el("storagePersistPill"),
-    storageMeterFill: el("storageMeterFill"),
-    fileInputPairs: el("fileInputPairs"),
+    storagePersistDot: el("storagePersistDot"),
     folderInput: el("folderInput"),
     serverBooksSection: el("serverBooksSection"),
     serverBooksGrid: el("serverBooksGrid"),
@@ -659,17 +708,13 @@
    * Persistent Storage Protection & Quota Usage Meter
    * ----------------------------------------------------------------------- */
   function updatePersistPill(isPersisted) {
-    if (!dom.storagePersistPill) return;
-    if (isPersisted) {
-      dom.storagePersistPill.textContent = "Storage: Protected";
-      dom.storagePersistPill.classList.add("is-protected");
-      dom.storagePersistPill.title =
-        "Persistent storage is enabled. Your browser will not automatically evict offline audiobooks.";
-    } else {
-      dom.storagePersistPill.textContent = "Storage: Standard";
-      dom.storagePersistPill.classList.remove("is-protected");
-      dom.storagePersistPill.title =
-        "Standard browser storage may be cleared when disk space is low. Installing this app as a PWA enables persistent storage protection.";
+    if (dom.storagePersistDot) {
+      dom.storagePersistDot.classList.toggle("is-protected", Boolean(isPersisted));
+    }
+    if (dom.storagePanel) {
+      dom.storagePanel.title = isPersisted
+        ? "Offline storage is protected. Your browser will not automatically evict offline audiobooks."
+        : "Standard browser storage may be cleared when disk space is low. Installing this app as a PWA enables persistent storage protection.";
     }
   }
 
@@ -725,12 +770,9 @@
 
       if (quota > 0) {
         const available = Math.max(0, quota - totalUsage);
-        const pct = Math.min(100, Math.max(used > 0 ? 1 : 0, (used / quota) * 100));
-        dom.storageReadout.textContent = `${formatBytes(used)} used \u2022 ${formatBytes(available)} available`;
-        dom.storageMeterFill.style.width = `${pct.toFixed(1)}%`;
+        dom.storageReadout.textContent = `${formatBytes(used)} used \u2022 ${formatBytes(available)} free`;
       } else {
         dom.storageReadout.textContent = `${formatBytes(used)} used`;
-        dom.storageMeterFill.style.width = "0%";
       }
       dom.storagePanel.classList.remove("hidden");
     } catch {
@@ -747,24 +789,27 @@
       ReaderStorage.listLocalBooks().catch(() => [])
     ]);
 
+    const sortedServerBooks = sortBooksByMostRecentlyOpened(serverRes.books);
+    const sortedLocalBooks = sortBooksByMostRecentlyOpened(localBooks);
+
     dom.serverBooksGrid.innerHTML = "";
     dom.localBooksGrid.innerHTML = "";
 
-    if (serverRes.books.length > 0) {
+    if (sortedServerBooks.length > 0) {
       dom.serverBooksSection.classList.remove("hidden");
-      serverRes.books.forEach((b) => dom.serverBooksGrid.appendChild(createBookCard(b)));
+      sortedServerBooks.forEach((b) => dom.serverBooksGrid.appendChild(createBookCard(b)));
     } else {
       dom.serverBooksSection.classList.add("hidden");
     }
 
-    if (localBooks.length > 0) {
+    if (sortedLocalBooks.length > 0) {
       dom.localBooksSection.classList.remove("hidden");
-      localBooks.forEach((b) => dom.localBooksGrid.appendChild(createBookCard(b)));
+      sortedLocalBooks.forEach((b) => dom.localBooksGrid.appendChild(createBookCard(b)));
     } else {
       dom.localBooksSection.classList.add("hidden");
     }
 
-    const total = serverRes.books.length + localBooks.length;
+    const total = sortedServerBooks.length + sortedLocalBooks.length;
     dom.emptyLibraryMsg.classList.toggle("hidden", total > 0);
     await refreshStorageEstimate();
   }
@@ -786,7 +831,6 @@
       <div class="book-card-title">${escapeHtml(book.title)}</div>
       <div class="book-card-meta">
         <span>${formatTime(book.duration_ms)}</span>
-        <span>${book.chapter_count || 0} ch</span>
         ${book.voice ? `<span>${escapeHtml(book.voice)}</span>` : ""}
         ${sizeLabel ? `<span>${escapeHtml(sizeLabel)}</span>` : ""}
       </div>
@@ -804,6 +848,7 @@
         const ok = window.confirm(`Delete "${book.title}"${sizeNote} from offline browser storage?`);
         if (!ok) return;
         ReaderStorage.deleteLocalBook(book.id).then(async () => {
+          removeBookOpened(book.id);
           showToast(`Deleted "${book.title}" from offline storage.`);
           await refreshLibrary();
         });
@@ -929,6 +974,7 @@
         duration_ms: syncData.duration_ms || bookMeta.duration_ms || 0,
         source: bookMeta.source
       };
+      recordBookOpened(state.currentBook.id);
       state.syncData = syncData;
       state.activeWordIdx = -1;
       state.activeChapterIdx = -1;
@@ -1646,31 +1692,27 @@
   });
 
   /* File Picker & Drag-and-Drop */
-  el("btnPickFiles").addEventListener("click", () => dom.fileInputPairs.click());
   el("btnPickFolder").addEventListener("click", () => dom.folderInput.click());
   el("btnRefreshServer").addEventListener("click", refreshLibrary);
-  dom.fileInputPairs.addEventListener("change", (ev) => {
-    importFileList(ev.target.files);
-    ev.target.value = "";
-  });
   dom.folderInput.addEventListener("change", (ev) => {
     importFileList(ev.target.files);
     ev.target.value = "";
   });
 
   ["dragenter", "dragover"].forEach((name) => {
-    dom.dropZone.addEventListener(name, (ev) => {
+    dom.libraryView.addEventListener(name, (ev) => {
       ev.preventDefault();
-      dom.dropZone.classList.add("dragover");
+      dom.libraryView.classList.add("dragover");
     });
   });
-  ["dragleave", "drop"].forEach((name) => {
-    dom.dropZone.addEventListener(name, (ev) => {
-      ev.preventDefault();
-      dom.dropZone.classList.remove("dragover");
-    });
+  dom.libraryView.addEventListener("dragleave", (ev) => {
+    if (!dom.libraryView.contains(ev.relatedTarget)) {
+      dom.libraryView.classList.remove("dragover");
+    }
   });
-  dom.dropZone.addEventListener("drop", (ev) => {
+  dom.libraryView.addEventListener("drop", (ev) => {
+    ev.preventDefault();
+    dom.libraryView.classList.remove("dragover");
     if (ev.dataTransfer && ev.dataTransfer.files) {
       importFileList(ev.dataTransfer.files);
     }

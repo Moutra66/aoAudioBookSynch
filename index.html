@@ -169,37 +169,12 @@
       <!-- Library View -->
       <main id="libraryView" class="library-view">
         <div class="library-inner">
-          <div class="library-hero">
-            <h2>Your Synced Library</h2>
-            <p>Click any word to jump straight to that moment. Works completely offline using local files or your Windows generator server.</p>
-          </div>
-
-          <div id="dropZone" class="drop-zone">
-            <div class="drop-zone-icon">
-              <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            </div>
-            <div class="drop-zone-text">
-              <strong>Open Local Audiobook (.mp3 + _sync.json)</strong>
-              <span>Drag &amp; drop files here, or pick files/folder to save offline in this browser (Chromebook / Android ready)</span>
-            </div>
-            <div class="drop-zone-actions">
-              <button id="btnPickFolder" class="primary-btn">Select Folder</button>
-              <button id="btnPickFiles" class="secondary-btn">Select Files</button>
-            </div>
-            <input id="fileInputPairs" type="file" accept=".mp3,.json,audio/mpeg,application/json" multiple hidden />
+          <div id="libraryToolbar" class="library-toolbar">
+            <button id="btnPickFolder" class="primary-btn compact-btn" type="button">Select Folder</button>
             <input id="folderInput" type="file" webkitdirectory multiple hidden />
-          </div>
-
-          <div id="storagePanel" class="storage-panel hidden" aria-live="polite">
-            <div class="storage-panel-top">
-              <div class="storage-info">
-                <span class="storage-title">Offline Storage</span>
-                <span id="storageReadout" class="storage-readout">Checking storage&hellip;</span>
-              </div>
-              <span id="storagePersistPill" class="storage-pill" title="Standard browser storage may be cleared when disk space is low. Installing this app as a PWA enables persistent storage protection.">Storage: Standard</span>
-            </div>
-            <div class="storage-meter-track" aria-hidden="true">
-              <div id="storageMeterFill" class="storage-meter-fill" style="width: 0%"></div>
+            <div id="storagePanel" class="storage-inline hidden" aria-live="polite" title="Standard browser storage may be cleared when disk space is low. Installing this app as a PWA enables persistent storage protection.">
+              <span id="storagePersistDot" class="storage-dot" aria-hidden="true"></span>
+              <span id="storageReadout" class="storage-readout">Checking&hellip;</span>
             </div>
           </div>
 
@@ -212,14 +187,11 @@
           </section>
 
           <section id="localBooksSection" class="book-section hidden">
-            <div class="section-header">
-              <h3>Saved Offline (IndexedDB)</h3>
-            </div>
             <div id="localBooksGrid" class="books-grid"></div>
           </section>
 
           <div id="emptyLibraryMsg" class="empty-msg hidden">
-            No synced audiobooks found yet. Generate a book in <strong>aoEbookToAudiobook v2</strong> or import a <code>.mp3</code> + <code>_sync.json</code> pair above.
+            No synced audiobooks yet. Tap <strong>Select Folder</strong> (or drag &amp; drop an <code>.mp3</code> + <code>_sync.json</code> pair) to add a book.
           </div>
         </div>
       </main>
