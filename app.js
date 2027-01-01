@@ -244,7 +244,10 @@
     storagePersisted: null,
     persistRequested: false,
     wakeLock: null,
-    isFullscreenFallback: false
+    isFullscreenFallback: false,
+    lockedOrientation: null,
+    fullscreenForOrientation: false,
+    orientationFallbackLandscape: false
   };
 
   const dom = {
@@ -290,6 +293,9 @@
     timeTotal: el("timeTotal"),
     iconPlay: el("iconPlay"),
     iconPause: el("iconPause"),
+    btnToggleOrientation: el("btnToggleOrientation"),
+    iconOrientLandscape: el("iconOrientLandscape"),
+    iconOrientPortrait: el("iconOrientPortrait"),
     currentChapterPill: el("currentChapterPill"),
     speedSelect: el("speedSelect"),
     sleepSelect: el("sleepSelect"),
@@ -430,17 +436,51 @@
     }
   }
 
-  async function toggleFullscreen() {
+  async function enterNativeFullscreen() {
+    if (isNativeFullscreen()) return true;
     const root = document.documentElement;
     const reqFs = root.requestFullscreen || root.webkitRequestFullscreen;
-    const exitFs = document.exitFullscreen || document.webkitExitFullscreen;
+    if (typeof reqFs !== "function") return false;
+    try {
+      // navigationUI: "hide" asks Android/mobile browsers to hide system status & nav bars
+      const res = reqFs.call(root, { navigationUI: "hide" });
+      if (res && typeof res.then === "function") await res;
+      return isNativeFullscreen();
+    } catch {
+      // Retry without options object for older WebKit/Chromium builds
+      try {
+        const res = reqFs.call(root);
+        if (res && typeof res.then === "function") await res;
+        return isNativeFullscreen();
+      } catch {
+        return false;
+      }
+    }
+  }
 
+  async function exitNativeFullscreen() {
+    if (!isNativeFullscreen()) return;
+    const exitFs = document.exitFullscreen || document.webkitExitFullscreen;
+    try {
+      if (exitFs) await exitFs.call(document);
+    } catch {}
+  }
+
+  async function toggleFullscreen() {
     if (isNativeFullscreen()) {
       state.isFullscreenFallback = false;
-      try {
-        if (exitFs) await exitFs.call(document);
-      } catch {}
+      state.fullscreenForOrientation = false;
+      if (state.lockedOrientation) {
+        state.lockedOrientation = null;
+        try {
+          if (screen.orientation && typeof screen.orientation.unlock === "function") {
+            screen.orientation.unlock();
+          }
+        } catch {}
+      }
+      await exitNativeFullscreen();
       updateFullscreenUI();
+      updateOrientationUI();
       return;
     }
 
@@ -450,22 +490,9 @@
       return;
     }
 
-    if (typeof reqFs === "function") {
-      try {
-        // navigationUI: "hide" asks Android/mobile browsers to hide system status & nav bars
-        const res = reqFs.call(root, { navigationUI: "hide" });
-        if (res && typeof res.then === "function") await res;
-        updateFullscreenUI();
-        return;
-      } catch {
-        // Retry without options object for older WebKit/Chromium builds
-        try {
-          const res = reqFs.call(root);
-          if (res && typeof res.then === "function") await res;
-          updateFullscreenUI();
-          return;
-        } catch {}
-      }
+    if (await enterNativeFullscreen()) {
+      updateFullscreenUI();
+      return;
     }
 
     // Fallback (e.g., iOS Safari where native Fullscreen API is unavailable)
@@ -473,14 +500,160 @@
     updateFullscreenUI();
   }
 
-  document.addEventListener("fullscreenchange", () => {
-    if (!isNativeFullscreen()) state.isFullscreenFallback = false;
+  function handleFullscreenChange() {
+    if (!isNativeFullscreen()) {
+      state.isFullscreenFallback = false;
+      state.fullscreenForOrientation = false;
+      if (!state.orientationFallbackLandscape) {
+        state.lockedOrientation = null;
+      }
+    }
     updateFullscreenUI();
-  });
-  document.addEventListener("webkitfullscreenchange", () => {
-    if (!isNativeFullscreen()) state.isFullscreenFallback = false;
-    updateFullscreenUI();
-  });
+    updateOrientationUI();
+  }
+
+  document.addEventListener("fullscreenchange", handleFullscreenChange);
+  document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
+
+  /* -----------------------------------------------------------------------
+   * Per-App Orientation Toggle (Portrait <-> Landscape without OS Auto-Rotate)
+   * ----------------------------------------------------------------------- */
+  function isNativeLandscape() {
+    if (screen.orientation && typeof screen.orientation.type === "string") {
+      return screen.orientation.type.startsWith("landscape");
+    }
+    return window.innerWidth > window.innerHeight;
+  }
+
+  function isEffectiveLandscape() {
+    return state.orientationFallbackLandscape || isNativeLandscape();
+  }
+
+  function isTouchMobileDevice() {
+    const coarse = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+    const iosUA = /iPad|iPhone|iPod/i.test(navigator.userAgent || "") ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    return coarse || iosUA;
+  }
+
+  function updateOrientationUI() {
+    const landscape = isEffectiveLandscape();
+    document.documentElement.classList.toggle("is-rotated-landscape", state.orientationFallbackLandscape);
+    if (dom.iconOrientLandscape) dom.iconOrientLandscape.classList.toggle("hidden", landscape);
+    if (dom.iconOrientPortrait) dom.iconOrientPortrait.classList.toggle("hidden", !landscape);
+    if (dom.btnToggleOrientation) {
+      const highlight = Boolean(state.orientationFallbackLandscape || (state.lockedOrientation === "landscape" && landscape));
+      dom.btnToggleOrientation.classList.toggle("is-active", highlight);
+      const label = landscape ? "Switch to portrait" : "Switch to landscape";
+      dom.btnToggleOrientation.title = label;
+      dom.btnToggleOrientation.setAttribute("aria-label", label);
+      dom.btnToggleOrientation.setAttribute("aria-pressed", String(landscape));
+    }
+  }
+
+  function recenterActiveWordAfterLayout() {
+    if (!state.currentBook || !state.autoScroll || state.activeWordIdx < 0) return;
+    const word = state.words[state.activeWordIdx];
+    if (!word) return;
+    setTimeout(() => {
+      if (state.autoScroll && state.words[state.activeWordIdx] === word) {
+        scrollWordIntoView(word.el);
+      }
+    }, 180);
+  }
+
+  async function tryLockScreenOrientation(target) {
+    if (!screen.orientation || typeof screen.orientation.lock !== "function") {
+      return { locked: false, unsupported: true };
+    }
+    try {
+      await screen.orientation.lock(target);
+      return { locked: true, unsupported: false };
+    } catch (err) {
+      if (err && err.name === "NotSupportedError") {
+        try {
+          await screen.orientation.lock(`${target}-primary`);
+          return { locked: true, unsupported: false };
+        } catch (err2) {
+          return { locked: false, unsupported: !err2 || err2.name === "NotSupportedError" };
+        }
+      }
+      return { locked: false, unsupported: false };
+    }
+  }
+
+  async function toggleOrientation() {
+    if (state.orientationFallbackLandscape) {
+      state.orientationFallbackLandscape = false;
+      state.lockedOrientation = null;
+      updateOrientationUI();
+      recenterActiveWordAfterLayout();
+      return;
+    }
+
+    const currentlyLandscape = isNativeLandscape();
+    const target = currentlyLandscape ? "portrait" : "landscape";
+
+    // If fullscreen was auto-entered just to hold the opposite orientation, exit fullscreen
+    // and unlock to restore the user's original state cleanly.
+    if (state.fullscreenForOrientation && state.lockedOrientation && state.lockedOrientation !== target) {
+      state.fullscreenForOrientation = false;
+      state.lockedOrientation = null;
+      try {
+        if (screen.orientation && typeof screen.orientation.unlock === "function") {
+          screen.orientation.unlock();
+        }
+      } catch {}
+      await exitNativeFullscreen();
+      updateFullscreenUI();
+      updateOrientationUI();
+      recenterActiveWordAfterLayout();
+      return;
+    }
+
+    if (screen.orientation && typeof screen.orientation.lock === "function") {
+      const wasFullscreen = isNativeFullscreen();
+      let res = await tryLockScreenOrientation(target);
+
+      // Android browsers require fullscreen before allowing screen.orientation.lock()
+      if (!res.locked && !wasFullscreen && (!res.unsupported || isTouchMobileDevice())) {
+        const enteredFs = await enterNativeFullscreen();
+        if (enteredFs) {
+          res = await tryLockScreenOrientation(target);
+          if (res.locked) {
+            state.fullscreenForOrientation = true;
+          } else {
+            await exitNativeFullscreen();
+          }
+          updateFullscreenUI();
+        }
+      }
+
+      if (res.locked) {
+        state.lockedOrientation = target;
+        updateOrientationUI();
+        recenterActiveWordAfterLayout();
+        return;
+      }
+    }
+
+    // CSS 90deg fallback for touch mobile devices without native lock (e.g. iOS Safari)
+    if (isTouchMobileDevice() && !currentlyLandscape) {
+      state.orientationFallbackLandscape = true;
+      state.lockedOrientation = "landscape";
+      updateOrientationUI();
+      recenterActiveWordAfterLayout();
+      return;
+    }
+
+    showToast("Orientation lock is only supported on mobile devices.");
+  }
+
+  if (screen.orientation && typeof screen.orientation.addEventListener === "function") {
+    screen.orientation.addEventListener("change", updateOrientationUI);
+  }
+  window.addEventListener("orientationchange", updateOrientationUI);
+  window.addEventListener("resize", updateOrientationUI);
 
   /* -----------------------------------------------------------------------
    * Persistent Storage Protection & Quota Usage Meter
@@ -940,8 +1113,11 @@
     const container = dom.readerView;
     const cRect = container.getBoundingClientRect();
     const wRect = wordEl.getBoundingClientRect();
-    const relTop = wRect.top - cRect.top;
-    const usableH = Math.max(120, cRect.height - 140);
+    const relTop = state.orientationFallbackLandscape
+      ? (cRect.right - wRect.right)
+      : (wRect.top - cRect.top);
+    const viewH = state.orientationFallbackLandscape ? cRect.width : cRect.height;
+    const usableH = Math.max(120, viewH - 140);
     // Keep active word comfortably in the middle third of the viewport
     if (relTop < usableH * 0.22 || relTop > usableH * 0.68) {
       const targetScroll = container.scrollTop + relTop - usableH * 0.36;
@@ -1317,6 +1493,9 @@
   if (dom.btnToggleFullscreen) {
     dom.btnToggleFullscreen.addEventListener("click", toggleFullscreen);
   }
+  if (dom.btnToggleOrientation) {
+    dom.btnToggleOrientation.addEventListener("click", toggleOrientation);
+  }
 
   dom.tabChapters.addEventListener("click", () => {
     dom.tabChapters.classList.add("active");
@@ -1547,6 +1726,7 @@
   /* Init */
   applySettings();
   updateFullscreenUI();
+  updateOrientationUI();
   checkStoragePersistence();
   refreshLibrary();
 })();

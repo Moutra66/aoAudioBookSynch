@@ -872,7 +872,35 @@ html[data-highlight="color"] .w.word-active {
   display: flex;
   align-items: center;
   justify-content: flex-start;
+  gap: 6px;
   min-width: 0;
+}
+
+.orient-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.orient-btn:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.orient-btn.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
 }
 
 .controls-center {
@@ -1033,7 +1061,7 @@ html[data-highlight="color"] .w.word-active {
   .chapter-pill {
     max-width: 100%;
     font-size: 0.76rem;
-    padding: 4px 12px;
+    padding: 4px 10px;
   }
   .skip-btn {
     width: 39px;
@@ -1052,4 +1080,81 @@ html[data-highlight="color"] .w.word-active {
   .reader-view {
     padding: 20px 14px calc(var(--player-h) + env(safe-area-inset-bottom) + 110px);
   }
+}
+
+/* CSS Landscape Fallback (e.g. iOS Safari where Screen Orientation Lock API is unavailable) */
+html.is-rotated-landscape {
+  --topbar-h: 46px;
+  --player-h: 96px;
+}
+
+html.is-rotated-landscape .header-subtitle {
+  display: none;
+}
+
+html.is-rotated-landscape .app-shell {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 100vh;
+  width: 100dvh;
+  height: 100vw;
+  height: 100dvw;
+  transform: translate(-50%, -50%) rotate(90deg);
+  transform-origin: center center;
+}
+
+html.is-rotated-landscape .topbar {
+  height: var(--topbar-h);
+  padding: 0 max(12px, env(safe-area-inset-bottom)) 0 max(12px, env(safe-area-inset-top));
+}
+
+html.is-rotated-landscape .player-bar {
+  padding: 6px max(12px, env(safe-area-inset-bottom)) 8px max(12px, env(safe-area-inset-top));
+}
+
+html.is-rotated-landscape .controls-row {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 8px;
+}
+
+html.is-rotated-landscape .controls-left {
+  grid-row: 1;
+  grid-column: 1;
+  justify-self: start;
+  justify-content: flex-start;
+}
+
+html.is-rotated-landscape .controls-center {
+  grid-row: 1;
+  grid-column: 2;
+  width: auto;
+  gap: 6px;
+}
+
+html.is-rotated-landscape .controls-right {
+  display: flex;
+  grid-row: 1;
+  grid-column: 3;
+  justify-self: end;
+  align-items: center;
+  gap: 6px;
+}
+
+html.is-rotated-landscape .controls-speed,
+html.is-rotated-landscape .controls-sleep {
+  grid-row: auto;
+  grid-column: auto;
+  flex-direction: row;
+}
+
+html.is-rotated-landscape .play-btn {
+  flex: 0 0 auto;
+  width: clamp(130px, 24vh, 210px);
+  min-width: 120px;
+  height: 42px;
+}
+
+html.is-rotated-landscape .reader-view {
+  padding: 16px max(18px, env(safe-area-inset-bottom)) calc(var(--player-h) + 60px) max(18px, env(safe-area-inset-top));
 }
